@@ -23,8 +23,6 @@ which run that node.
   drives a filter in the block views.
 - **Script tree.** The address page draws the script tree of a P2MR address from the leaves its
   spends revealed, with the Merkle root at the top and no internal key.
-- **Tripwire.** `GET /api/v1/p2mr/tripwire` relays the node's `getp2mrtripwireinfo`, and the
-  page of the Tripwire address says whether it is armed or tripped.
 - **Standardness.** P2MR spends follow the node's policy: an annex, a tree of a single leaf, an
   undefined leaf version and oversized stack items of the ECC leaf version are non-standard.
 
@@ -72,7 +70,7 @@ docker buildx build --load -t mempool-p2mr/backend \
 ```
 
 The backend needs nothing new in its configuration. The node must be the one above for the
-output type and the Tripwire endpoint; with any other node the explorer behaves as before.
+output type; with any other node the explorer behaves as before.
 
 [BIP 360]: https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki
 [portlandhodl/bitcoin]: https://github.com/portlandhodl/bitcoin/blob/26-12-08-p2mr-shrincs-p521/doc/p2mr-pqc.md
