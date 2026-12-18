@@ -387,8 +387,8 @@ jobs:
           working-directory: ${{ matrix.module }}/frontend
           build: npm run config:defaults:${{ matrix.module }}
           start: npm run start:parameterized
-          wait-on: "http://localhost:4200"
-          wait-on-timeout: 120
+          wait-on: "npx --yes wait-on@8.0.1 --timeout 300000 http-get://localhost:4200"
+          wait-on-timeout: 300
           record: ${{ env.CYPRESS_RECORD_KEY != '' }}
           parallel: ${{ env.CYPRESS_RECORD_KEY != '' }}
           spec: |
@@ -411,8 +411,8 @@ jobs:
           working-directory: ${{ matrix.module }}/frontend
           build: npm run config:defaults:${{ matrix.module }}
           start: npm run start:parameterized
-          wait-on: "http://localhost:4200"
-          wait-on-timeout: 120
+          wait-on: "npx --yes wait-on@8.0.1 --timeout 300000 http-get://localhost:4200"
+          wait-on-timeout: 300
           record: ${{ env.CYPRESS_RECORD_KEY != '' }}
           parallel: ${{ env.CYPRESS_RECORD_KEY != '' }}
           spec: |
@@ -435,8 +435,8 @@ jobs:
           working-directory: ${{ matrix.module }}/frontend
           build: npm run config:defaults:mempool
           start: npm run start:parameterized
-          wait-on: "http://localhost:4200"
-          wait-on-timeout: 120
+          wait-on: "npx --yes wait-on@8.0.1 --timeout 300000 http-get://localhost:4200"
+          wait-on-timeout: 300
           record: ${{ env.CYPRESS_RECORD_KEY != '' }}
           parallel: ${{ env.CYPRESS_RECORD_KEY != '' }}
           spec: |
