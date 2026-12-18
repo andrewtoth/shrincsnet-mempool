@@ -69,8 +69,12 @@ export function setSchnorrSighashFlags(flags: bigint, witness: string[], height?
       flags |= TransactionFlags.sighash_default;
     }
   } else {
-    if (isP521Spend(taprootInfo, height)) {
-      return setP2mrSighashFlags(flags, witness, height, true);
+    const hashCoverActive = height == null || height >= HASHCOVER_ACTIVATION_HEIGHT;
+    if (isP521Spend(taprootInfo, height) || (hashCoverActive && isHashCoverSpend(taprootInfo))) {
+      const scriptFlags = setP2mrSighashFlags(0n, witness, height, true);
+      if (scriptFlags) {
+        return flags | scriptFlags;
+      }
     }
     // scriptpath spend, all initial stack items could be signatures
     const stack = taprootInfo.stack;

@@ -1,8 +1,8 @@
 import { Common } from '../../api/common';
-import { TransactionFlags } from '../../mempool.interfaces';
+import { TransactionExtended, TransactionFlags } from '../../mempool.interfaces';
 import { IEsploraApi } from '../../api/bitcoin/esplora-api.interface';
 
-describe('SHRINCSnet tapscript relay limits', () => {
+describe('SHRINCSnet tapscript', () => {
   const key = '42' + '80' + '00'.repeat(65);
   const shrincs = '30' + '00'.repeat(48) + 'd2';
 
@@ -29,6 +29,40 @@ describe('SHRINCSnet tapscript relay limits', () => {
     expect(Common.setTapscriptFlags(0n, input, 6999) & TransactionFlags.p521_tapscript).toBe(0n);
     input.witness[2] = 'c5' + '00'.repeat(32);
     expect(Common.setTapscriptFlags(0n, input, 7000)).toBe(0n);
+  });
+
+  test.each(['v1_p2tr', 'v2_p2mr'])('include both P-521 ALL and SHRINCS NONE for %s', type => {
+    const p521All = '00'.repeat(132) + '01';
+    const shrincsNone = 'ff' + '00'.repeat(5776) + '02';
+    const input = {
+      scriptsig: '',
+      prevout: { scriptpubkey_type: type },
+      witness: [shrincsNone, p521All, key + 'ad' + shrincs, 'c1' + '00'.repeat(32)],
+    };
+    const output = { scriptpubkey_type: 'v0_p2wpkh', scriptpubkey: '0014' + '00'.repeat(20), value: 10000 };
+    const tx = { version: 2, weight: 6600, vin: [input], vout: [output] } as TransactionExtended;
+    const flags = BigInt(Common.getTransactionFlags(tx, 7000));
+    expect(flags & TransactionFlags.sighash_all).toBeTruthy();
+    expect(flags & TransactionFlags.sighash_none).toBeTruthy();
+    expect(flags & TransactionFlags.sighash_default).toBe(0n);
+  });
+
+  test('use the SHRINCS indicator to distinguish a default signature from an explicit hash type', () => {
+    // A depth-one stateful signature is 548 bytes. Its last byte is part of the signature.
+    const signature = 'fe' + '00'.repeat(546) + '02';
+    const input = {
+      prevout: { scriptpubkey_type: 'v1_p2tr' },
+      witness: [signature, shrincs, 'c0' + '00'.repeat(32), '50aa'],
+    } as IEsploraApi.Vin;
+    const base = TransactionFlags.hashcover;
+    expect(Common.setTapscriptFlags(0n, input, 1850)).toBe(base | TransactionFlags.sighash_default);
+    input.witness[0] = signature + '83';
+    expect(Common.setTapscriptFlags(0n, input, 1850)).toBe(base | TransactionFlags.sighash_single | TransactionFlags.sighash_acp);
+    expect(Common.setTapscriptFlags(0n, input, 1849) & TransactionFlags.sighash_single).toBe(0n);
+    for (const invalid of ['', signature + '00', signature + '04', signature + '0102', 'ff' + signature]) {
+      input.witness[0] = invalid;
+      expect(Common.setTapscriptFlags(0n, input, 7000)).toBe(base);
+    }
   });
 
   test('skip pushed opcodes and require an adjacent check', () => {

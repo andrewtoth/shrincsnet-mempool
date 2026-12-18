@@ -24,13 +24,25 @@ const MAX_STANDARD_TAPSCRIPT_STACK_ITEM_SIZE = 80;
 const HASHCOVER_ACTIVATION_HEIGHT = 1850;
 const P521_ACTIVATION_HEIGHT = 7000;
 const MAX_STANDARD_P521_STACK_ITEM_SIZE = 133;
-const MAX_STANDARD_CHECKSHRINCS_STACK_ITEM_SIZE = 5778;
+const SHRINCS_STATELESS_SIGNATURE_SIZE = 5777;
+const MAX_STANDARD_CHECKSHRINCS_STACK_ITEM_SIZE = SHRINCS_STATELESS_SIGNATURE_SIZE + 1;
 const MAX_STANDARD_P2WSH_SCRIPT_SIZE = 3600;
 const MAX_STANDARD_SCRIPTSIG_SIZE = 1650;
 const DUST_RELAY_TX_FEE = 3;
 const MAX_OP_RETURN_RELAY = 83;
 const DEFAULT_PERMIT_BAREMULTISIG = true;
 const MAX_TX_LEGACY_SIGOPS = 2_500 * 4; // witness-adjusted sigops
+
+/** Size before the optional sighash byte, matching shrincs::SignatureSize in the node. */
+function shrincsSignatureSize(indicator: number): number {
+  if (indicator === 0xff) {
+    return SHRINCS_STATELESS_SIGNATURE_SIZE;
+  }
+  const depth = 255 - indicator;
+  const indexSize = Math.ceil(Math.min(depth, 64) / 8);
+  // Indicator, randomizer, leaf index, WOTS+C signature and authentication path.
+  return 1 + 16 + indexSize + 514 + depth * 16;
+}
 
 export class Common {
   static nativeAssetId = config.MEMPOOL.NETWORK === 'liquidtestnet' ?
@@ -247,16 +259,29 @@ export class Common {
     if (type === 'v2_p2mr' || shrincs) {
       flags |= TransactionFlags.hashcover;
     }
-    if (!p521 || (height != null && height < P521_ACTIVATION_HEIGHT)) {
+    const checkP521 = p521 && (height == null || height >= P521_ACTIVATION_HEIGHT);
+    const checkShrincs = shrincs && (height == null || height >= HASHCOVER_ACTIVATION_HEIGHT);
+    if (!checkP521 && !checkShrincs) {
       return flags;
     }
-    flags |= TransactionFlags.p521_tapscript;
+    if (checkP521) {
+      flags |= TransactionFlags.p521_tapscript;
+    }
     // As for BIP 340, identify probable signatures in the initial stack.
     const end = vin.witness[vin.witness.length - 1].startsWith('50') ? -3 : -2;
     for (const item of vin.witness.slice(0, end)) {
-      if (item.length === 132 * 2) {
+      const size = item.length / 2;
+      let expected: number;
+      if (checkP521 && (size === 132 || size === 133)) {
+        expected = 132;
+      } else if (checkShrincs && size >= 548) {
+        expected = shrincsSignatureSize(parseInt(item.slice(0, 2), 16));
+      } else {
+        continue;
+      }
+      if (size === expected) {
         flags |= TransactionFlags.sighash_default;
-      } else if (item.length === 133 * 2 && ['01', '02', '03', '81', '82', '83'].includes(item.slice(-2))) {
+      } else if (size === expected + 1 && ['01', '02', '03', '81', '82', '83'].includes(item.slice(-2))) {
         flags |= this.setSighashFlags(flags, item);
       }
     }
