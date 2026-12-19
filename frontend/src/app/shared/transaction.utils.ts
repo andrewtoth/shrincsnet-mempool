@@ -6,7 +6,7 @@ import { StateService } from '@app/services/state.service';
 import { hash, Hash } from '@app/shared/sha256';
 import { AddressType, AddressTypeInfo, detectAddressType } from '@app/shared/address-utils';
 import * as secp256k1 from '@noble/secp256k1';
-import { parseP2mr, decodeP2mrSpend, isHashCoverSpend, isP521Spend, tapscriptStackLimit, P2MR_LEAF_PQC, P2MR_LEAF_ECC, LEAF_TAPSCRIPT, HASHCOVER_ACTIVATION_HEIGHT } from '@app/shared/p2mr.utils';
+import { parseP2mr, decodeP2mrSpend, probableTapscriptSignatures, isHashCoverSpend, isP521Spend, tapscriptStackLimit, P2MR_LEAF_PQC, P2MR_LEAF_ECC, LEAF_TAPSCRIPT, HASHCOVER_ACTIVATION_HEIGHT } from '@app/shared/p2mr.utils';
 
 // Bitcoin Core default policy settings
 const MAX_STANDARD_TX_WEIGHT = 400_000;
@@ -258,9 +258,16 @@ export function extractDERSignaturesASM(script_asm: string): SigInfo[] {
  * version, SHRINCS or hybrid signatures (which always end in a sighash byte) in the PQC leaf version
  */
 export function extractP2mrSignatures(witness: string[], taproot = false, height?: number): SigInfo[] {
-  const spend = decodeP2mrSpend(taproot ? parseTaproot(witness || []) : parseP2mr(witness || []), height);
+  const parsed = taproot ? parseTaproot(witness || []) : parseP2mr(witness || []);
+  const spend = decodeP2mrSpend(parsed, height);
+  if (!spend || spend.leafType === 'unknown') {
+    return [];
+  }
+  const candidates = spend.leafVersion === LEAF_TAPSCRIPT && !spend.template
+    ? probableTapscriptSignatures(parsed, height)
+    : spend.keys.map(item => item.signature);
   const signatures: SigInfo[] = [];
-  for (const { signature } of (spend?.keys || [])) {
+  for (const signature of candidates) {
     if (signature && signature.wellFormed && signature.sighash !== null) {
       signatures.push({
         signature: signature.hex,

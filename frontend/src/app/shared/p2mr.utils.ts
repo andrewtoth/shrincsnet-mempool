@@ -463,7 +463,7 @@ export function decodeShrincsSignature(hex: string): ShrincsSignatureInfo {
 const VALID_SIGHASH_BYTES = [0x01, 0x02, 0x03, 0x81, 0x82, 0x83];
 
 /** Decode a witness item as a signature for `key`. An empty item is "no signature". */
-export function decodeP2mrSignature(hex: string, key: P2mrKey): P2mrSignature | null {
+export function decodeP2mrSignature(hex: string, key: Pick<P2mrKey, 'type'>): P2mrSignature | null {
   if (!hex) {
     return null;
   }
@@ -554,6 +554,22 @@ export function decodeP2mrSignature(hex: string, key: P2mrKey): P2mrSignature | 
     default:
       return { hex, size, sighash: null, wellFormed: false };
   }
+}
+
+/** For non-template scripts, infer probable signatures without assigning them to keys. */
+export function probableTapscriptSignatures(parsed: ParsedTaproot, height?: number): (P2mrSignature | null)[] {
+  const p521 = isP521Spend(parsed, height);
+  const shrincs = (height == null || height >= HASHCOVER_ACTIVATION_HEIGHT) && usesCheckShrincs(parsed.scriptPath.script);
+  return parsed.stack.map(hex => {
+    const size = hex.length / 2;
+    if (size === SECP256K1_SIGNATURE_SIZE || size === SECP256K1_SIGNATURE_SIZE + 1) {
+      return decodeP2mrSignature(hex, { type: 'secp256k1' });
+    }
+    if (p521 && (size === P521_SIGNATURE_SIZE || size === P521_SIGNATURE_SIZE + 1)) {
+      return decodeP2mrSignature(hex, { type: 'p521_tapscript' });
+    }
+    return shrincs ? decodeP2mrSignature(hex, { type: 'shrincs_tapscript' }) : null;
+  });
 }
 
 /** Decode a P2MR spend from its parsed witness: the leaf, its keys and the signature of each key. */
