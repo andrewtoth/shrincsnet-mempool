@@ -52,8 +52,8 @@ P2MR leaves of version `0xc0`, which run tapscript at every depth. The explorer 
 
 ## P-521 in tapscript
 
-[bitcoin-dev#120](https://github.com/shrincsnet/bitcoin-dev/pull/120) proposes P-521 checks
-from block 7,000. In Taproot and P2MR `0xc0` scripts, the explorer detects a 66-byte push followed
+[bitcoin-dev#122](https://github.com/shrincsnet/bitcoin-dev/pull/122) proposes P-521 checks
+from block 6,990. In Taproot and P2MR `0xc0` scripts, the explorer detects a 66-byte push followed
 by `OP_CHECKSIG`, `OP_CHECKSIGVERIFY` or `OP_CHECKSIGADD`. The spend panel decodes packed keys
 and 132-byte signatures with an optional hash type, including scripts with multiple checks.
 The **HashStone P-521** badge and block filter identify a single packed 66-byte key

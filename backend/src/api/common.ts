@@ -22,7 +22,7 @@ const MAX_STANDARD_TAPSCRIPT_STACK_ITEM_SIZE = 80;
 // HashStone (bip-checkshrincs) on SHRINCSnet: active from this height; tapscripts with OP_CHECKSHRINCS*
 // may have standard stack items of up to 5778 bytes (a stateless SHRINCS signature and its sighash byte)
 const CHECKSHRINCS_ACTIVATION_HEIGHT = 1850;
-const P521_ACTIVATION_HEIGHT = 7000;
+const P521_ACTIVATION_HEIGHT = 6990;
 const P521_SIGNATURE_SIZE = 132;
 const SHRINCS_STATELESS_SIGNATURE_SIZE = 5777;
 const MAX_STANDARD_P2WSH_SCRIPT_SIZE = 3600;

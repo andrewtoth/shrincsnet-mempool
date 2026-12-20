@@ -30,7 +30,7 @@ export const P2MR_LEAF_ECC = 0xc4;
 export const LEAF_TAPSCRIPT = 0xc0;
 /** the height from which SHRINCSnet enforces OP_CHECKSHRINCS* */
 export const CHECKSHRINCS_ACTIVATION_HEIGHT = 1850;
-export const P521_ACTIVATION_HEIGHT = 7000;
+export const P521_ACTIVATION_HEIGHT = 6990;
 export const OP_CHECKSHRINCS = 0xd2;
 export const OP_CHECKSHRINCSVERIFY = 0xd3;
 export const OP_CHECKSHRINCSADD = 0xd4;
