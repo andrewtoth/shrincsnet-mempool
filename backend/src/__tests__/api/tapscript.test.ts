@@ -8,6 +8,11 @@ import { IEsploraApi } from '../../api/bitcoin/esplora-api.interface';
 describe('SHRINCSnet tapscript', () => {
   const key = '42' + '80' + '00'.repeat(65);
   const shrincs = '30' + '00'.repeat(48) + 'd2';
+  const output = { scriptpubkey_type: 'v0_p2wpkh', scriptpubkey: '0014' + '00'.repeat(20), value: 10000 };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   test.each(['ac', 'ad', 'ba'])('P-521 before opcode %s', opcode => {
     expect(Common.tapscriptStackLimit(key + opcode, 6999)).toBe(80);
@@ -59,7 +64,6 @@ describe('SHRINCSnet tapscript', () => {
       prevout: { scriptpubkey_type: type },
       witness: [shrincsNone, p521All, key + 'ad' + shrincs, 'c1' + '00'.repeat(32)],
     };
-    const output = { scriptpubkey_type: 'v0_p2wpkh', scriptpubkey: '0014' + '00'.repeat(20), value: 10000 };
     const tx = { version: 2, weight: 6600, vin: [input], vout: [output] } as TransactionExtended;
     const flags = BigInt(Common.getTransactionFlags(tx, 7000));
     expect(flags & TransactionFlags.sighash_all).toBeTruthy();
@@ -78,13 +82,9 @@ describe('SHRINCSnet tapscript', () => {
     };
     const parent = { vout: [{ scriptpubkey_type: 'v2_p2mr' }] } as IEsploraApi.Transaction;
     const lookup = jest.spyOn(bitcoinApi, '$getRawTransaction').mockResolvedValueOnce(tx).mockResolvedValueOnce(parent);
-    try {
-      const result = await transactionUtils.$getMempoolTransactionExtended(tx.txid);
-      expect(lookup).toHaveBeenLastCalledWith(input.txid);
-      expect(Common.setTapscriptFlags(0n, result.vin[0], 7000) & TransactionFlags.hashstone_p521).toBeTruthy();
-    } finally {
-      jest.restoreAllMocks();
-    }
+    const result = await transactionUtils.$getMempoolTransactionExtended(tx.txid);
+    expect(lookup).toHaveBeenLastCalledWith(input.txid);
+    expect(Common.setTapscriptFlags(0n, result.vin[0], 7000) & TransactionFlags.hashstone_p521).toBeTruthy();
   });
 
   test('classify an uncached block by its actual height when only the hash is supplied', async () => {
@@ -93,20 +93,15 @@ describe('SHRINCSnet tapscript', () => {
       prevout: { scriptpubkey_type: 'v2_p2mr' },
       witness: ['00'.repeat(132), key + 'ac', 'c1'],
     };
-    const output = { scriptpubkey_type: 'v0_p2wpkh', scriptpubkey: '0014' + '00'.repeat(20), value: 10000 };
     const tx = { version: 2, weight: 540, vin: [input], vout: [output] } as IEsploraApi.Transaction;
     jest.spyOn(Common, 'blocksSummariesIndexingEnabled').mockReturnValue(false);
     jest.spyOn(bitcoinApi, '$getBlock').mockResolvedValue({ height: 7000 } as IEsploraApi.Block);
     jest.spyOn(bitcoinApi, '$getTxsForBlock').mockResolvedValue([tx]);
-    try {
-      const [summary] = await blocks.$getStrippedBlockTransactions('uncached');
-      const flags = BigInt(summary.flags);
-      expect(flags & TransactionFlags.p521_tapscript).toBeTruthy();
-      expect(flags & TransactionFlags.sighash_default).toBeTruthy();
-      expect(flags & TransactionFlags.nonstandard).toBe(0n);
-    } finally {
-      jest.restoreAllMocks();
-    }
+    const [summary] = await blocks.$getStrippedBlockTransactions('uncached');
+    const flags = BigInt(summary.flags);
+    expect(flags & TransactionFlags.p521_tapscript).toBeTruthy();
+    expect(flags & TransactionFlags.sighash_default).toBeTruthy();
+    expect(flags & TransactionFlags.nonstandard).toBe(0n);
   });
 
   test('use the SHRINCS indicator to distinguish a default signature from an explicit hash type', () => {

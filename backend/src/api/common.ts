@@ -23,9 +23,8 @@ const MAX_STANDARD_TAPSCRIPT_STACK_ITEM_SIZE = 80;
 // may have standard stack items of up to 5778 bytes (a stateless SHRINCS signature and its sighash byte)
 const CHECKSHRINCS_ACTIVATION_HEIGHT = 1850;
 const P521_ACTIVATION_HEIGHT = 7000;
-const MAX_STANDARD_P521_STACK_ITEM_SIZE = 133;
+const P521_SIGNATURE_SIZE = 132;
 const SHRINCS_STATELESS_SIGNATURE_SIZE = 5777;
-const MAX_STANDARD_CHECKSHRINCS_STACK_ITEM_SIZE = SHRINCS_STATELESS_SIGNATURE_SIZE + 1;
 const MAX_STANDARD_P2WSH_SCRIPT_SIZE = 3600;
 const MAX_STANDARD_SCRIPTSIG_SIZE = 1650;
 const DUST_RELAY_TX_FEE = 3;
@@ -219,31 +218,29 @@ export class Common {
   static tapscriptStackLimit(script: string, height?: number): number {
     const { shrincs, p521 } = this.tapscriptFeatures(script);
     if (shrincs && (height == null || height >= CHECKSHRINCS_ACTIVATION_HEIGHT)) {
-      return MAX_STANDARD_CHECKSHRINCS_STACK_ITEM_SIZE;
+      return SHRINCS_STATELESS_SIGNATURE_SIZE + 1;
     }
     if (p521 && (height == null || height >= P521_ACTIVATION_HEIGHT)) {
-      return MAX_STANDARD_P521_STACK_ITEM_SIZE;
+      return P521_SIGNATURE_SIZE + 1;
     }
     return MAX_STANDARD_TAPSCRIPT_STACK_ITEM_SIZE;
   }
 
   /** The leaf version and script of a Taproot or P2MR script path spend, or null. */
-  static scriptPath(witness: string[]): { leafVersion: number, script: string, depth: number } | null {
+  static scriptPath(witness: string[]): { leafVersion: number, script: string, scriptIndex: number } | null {
     if (!witness || witness.length < 2) {
       return null;
     }
     const hasAnnex = witness[witness.length - 1].startsWith('50');
-    if (hasAnnex && witness.length === 2) {
-      return null;
-    }
-    const controlBlock = witness[witness.length - (hasAnnex ? 2 : 1)] || '';
-    if (!controlBlock.length) {
+    const scriptIndex = witness.length - (hasAnnex ? 3 : 2);
+    const controlBlock = witness[scriptIndex + 1];
+    if (scriptIndex < 0 || !controlBlock) {
       return null;
     }
     return {
       leafVersion: parseInt(controlBlock.slice(0, 2), 16) & 0xfe,
-      script: witness[witness.length - (hasAnnex ? 3 : 2)] || '',
-      depth: Math.floor((controlBlock.length - 2) / 64),
+      script: witness[scriptIndex],
+      scriptIndex,
     };
   }
 
@@ -272,12 +269,12 @@ export class Common {
       }
     }
     // As for BIP 340, identify probable signatures in the initial stack.
-    const end = vin.witness[vin.witness.length - 1].startsWith('50') ? -3 : -2;
-    for (const item of vin.witness.slice(0, end)) {
+    for (let i = 0; i < path.scriptIndex; i++) {
+      const item = vin.witness[i];
       const size = item.length / 2;
       let expected: number;
-      if (checkP521 && (size === 132 || size === 133)) {
-        expected = 132;
+      if (checkP521 && (size === P521_SIGNATURE_SIZE || size === P521_SIGNATURE_SIZE + 1)) {
+        expected = P521_SIGNATURE_SIZE;
       } else if (checkShrincs && size >= 548) {
         expected = shrincsSignatureSize(parseInt(item.slice(0, 2), 16));
       } else {
