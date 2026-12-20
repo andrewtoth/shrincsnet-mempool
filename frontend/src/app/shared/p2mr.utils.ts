@@ -168,32 +168,15 @@ export function isHashStoneSpend(parsed: ParsedTaproot): boolean {
   return parsed.p2mr ? true : usesCheckShrincs(parsed.scriptPath.script);
 }
 
-/** The same <66 bytes> CHECKSIG script identifies different keys in the two leaf versions. */
-export function bareP521Type(script: string, version: number): 'hashstone_p521' | 'waystone_p521' | null {
-  // A 66-byte push uses a one-, two-, three- or five-byte header.
-  if (script.length < 136 || script.length > 144) {
-    return null;
-  }
-  const ops = parseScript(script);
-  if (ops?.length !== 2 || ops[1].opcode !== OP_CHECKSIG || ops[0].data?.length !== P521_PUBLIC_KEY_SIZE * 2) {
-    return null;
-  }
-  const first = parseInt(ops[0].data.slice(0, 2), 16);
-  if (version === LEAF_TAPSCRIPT && !(first & 0x7e)) {
-    return 'hashstone_p521';
-  }
-  return version === P2MR_LEAF_ECC && first <= 1 ? 'waystone_p521' : null;
-}
-
 export function p2mrKeyLabel(type: P2mrKeyType): string {
   switch (type) {
     case 'shrincs': return 'SHRINCS';
     case 'hybrid': return 'SHRINCS + P-521';
     case 'hybrid_secp256k1': return 'SHRINCS + P-521 + secp256k1';
     case 'p521': return 'P-521';
-    case 'p521_tapscript': return 'P-521 (packed, key version 0x04)';
     case 'p521_secp256k1': return 'P-521 + secp256k1';
     case 'shrincs_tapscript': return 'SHRINCS (OP_CHECKSHRINCS)';
+    case 'p521_tapscript': return 'P-521 (packed, key version 0x04)';
     case 'secp256k1': return 'secp256k1';
     default: return 'unknown key type';
   }
@@ -638,14 +621,13 @@ export function decodeP2mrSpend(parsed: ParsedTaproot, height?: number): P2mrSpe
 
 /** A short name for a leaf script, for script tree views: e.g. "SHRINCS", "P-521", "2 of 3 SHRINCS". */
 export function p2mrLeafScriptLabel(scriptHex: string, leafVersion: number): string | null {
-  const bare = bareP521Type(scriptHex, leafVersion);
-  if (bare) {
-    return bare === 'hashstone_p521' ? 'HashStone P-521' : 'Waystone P-521';
-  }
   if (leafVersion === LEAF_TAPSCRIPT) {
     const leaf = decodeHashStoneLeafScript(scriptHex);
     if (!leaf) {
       return usesCheckShrincs(scriptHex) ? 'HashStone script' : null;
+    }
+    if (leaf.template === 'pk' && leaf.keys[0].type === 'p521_tapscript') {
+      return 'HashStone P-521';
     }
     const names = leaf.keys.map(k => k.type === 'shrincs_tapscript' ? 'SHRINCS' : k.type === 'p521_tapscript' ? 'P-521' : p2mrKeyLabel(k.type));
     const label = leaf.template === 'multi' ? `${leaf.threshold} of ${leaf.keys.length} ${Array.from(new Set(names)).join(' / ')}` : names.join(' + ');

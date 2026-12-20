@@ -6,7 +6,7 @@ import { StateService } from '@app/services/state.service';
 import { hash, Hash } from '@app/shared/sha256';
 import { AddressType, AddressTypeInfo, detectAddressType } from '@app/shared/address-utils';
 import * as secp256k1 from '@noble/secp256k1';
-import { bareP521Type, parseP2mr, decodeP2mrSpend, probableTapscriptSignatures, isHashStoneSpend, isP521Spend, tapscriptStackLimit, P2MR_LEAF_PQC, P2MR_LEAF_ECC, LEAF_TAPSCRIPT, CHECKSHRINCS_ACTIVATION_HEIGHT } from '@app/shared/p2mr.utils';
+import { decodeHashStoneLeafScript, parseP2mr, decodeP2mrSpend, probableTapscriptSignatures, isHashStoneSpend, isP521Spend, tapscriptStackLimit, P2MR_LEAF_PQC, P2MR_LEAF_ECC, LEAF_TAPSCRIPT, CHECKSHRINCS_ACTIVATION_HEIGHT } from '@app/shared/p2mr.utils';
 
 // Bitcoin Core default policy settings
 const MAX_STANDARD_TX_WEIGHT = 400_000;
@@ -2572,11 +2572,12 @@ export function getScriptPathFlags(parsed: ParsedTaproot, height?: number): bigi
   let flags = isHashStoneSpend(parsed) ? TransactionFlags.hashcover : 0n;
   if (isP521Spend(parsed, height)) {
     flags |= TransactionFlags.p521_tapscript;
-  } else if (!parsed.p2mr || path.leafVersion !== P2MR_LEAF_ECC || !path.merkleBranches.length) {
-    return flags;
+    const leaf = decodeHashStoneLeafScript(path.script);
+    if (leaf?.template === 'pk' && leaf.keys[0].type === 'p521_tapscript') {
+      flags |= TransactionFlags.hashstone_p521;
+    }
   }
-  const bare = bareP521Type(path.script, path.leafVersion);
-  return bare ? flags | TransactionFlags[bare] : flags;
+  return flags;
 }
 
 export interface ParsedTaproot {

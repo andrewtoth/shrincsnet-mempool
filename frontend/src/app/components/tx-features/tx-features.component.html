@@ -30,9 +30,6 @@
 @if (hashStoneP521) {
   <span class="badge badge-hashstone mr-1" ngbTooltip="A single packed P-521 key with OP_CHECKSIG in tapscript (0xc0)">HashStone P-521</span>
 }
-@if (waystoneP521) {
-  <span class="badge badge-warning mr-1" ngbTooltip="A single x-only P-521 key with OP_CHECKSIG in the original SHRINCSnet ECC leaf (0xc4)">Waystone P-521</span>
-}
 @if (p521Tapscript) {
   <span class="badge badge-hashstone mr-1" ngbTooltip="Tapscript contains a 66-byte key followed by OP_CHECKSIG, OP_CHECKSIGVERIFY or OP_CHECKSIGADD">P-521 tapscript</span>
 }

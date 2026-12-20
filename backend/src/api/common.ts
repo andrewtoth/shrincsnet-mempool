@@ -205,16 +205,15 @@ export class Common {
   }
 
   /** Parse pushes so that bytes inside a key or other data cannot count as opcodes. */
-  static tapscriptFeatures(scriptHex: string): { shrincs: boolean, p521: boolean, bareKey: Uint8Array | null } {
+  static tapscriptFeatures(scriptHex: string): { shrincs: boolean, p521: boolean, bareP521: boolean } {
     const ops = bitcoinjs.script.decompile(Buffer.from(scriptHex, 'hex')) || [];
     const shrincs = ops.some(op => typeof op === 'number' && op >= 0xd2 && op <= 0xd4);
     const p521 = ops.some((op, i) => {
       const key = ops[i - 1];
       return typeof op === 'number' && [0xac, 0xad, 0xba].includes(op) && typeof key !== 'number' && key?.length === 66;
     });
-    const bareKey = ops.length === 2 && ops[1] === 0xac && typeof ops[0] !== 'number' && ops[0].length === 66
-      ? ops[0] : null;
-    return { shrincs, p521, bareKey };
+    const bareP521 = p521 && ops.length === 2 && ops[1] === 0xac && typeof ops[0] !== 'number' && !(ops[0][0] & 0x7e);
+    return { shrincs, p521, bareP521 };
   }
 
   static tapscriptStackLimit(script: string, height?: number): number {
@@ -254,15 +253,10 @@ export class Common {
       return flags;
     }
     const path = this.scriptPath(vin.witness);
-    // SHRINCSnet's original ECC leaf runs only below a Merkle branch.
-    if (type === 'v2_p2mr' && path?.leafVersion === 0xc4 && path.depth > 0) {
-      const { bareKey } = this.tapscriptFeatures(path.script);
-      return bareKey && bareKey[0] <= 1 ? flags | TransactionFlags.waystone_p521 : flags;
-    }
     if (path?.leafVersion !== 0xc0) {
       return flags;
     }
-    const { shrincs, p521, bareKey } = this.tapscriptFeatures(path.script);
+    const { shrincs, p521, bareP521 } = this.tapscriptFeatures(path.script);
     if (type === 'v2_p2mr' || shrincs) {
       flags |= TransactionFlags.hashcover;
     }
@@ -273,7 +267,7 @@ export class Common {
     }
     if (checkP521) {
       flags |= TransactionFlags.p521_tapscript;
-      if (bareKey && !(bareKey[0] & 0x7e)) {
+      if (bareP521) {
         flags |= TransactionFlags.hashstone_p521;
       }
     }

@@ -60,7 +60,7 @@ class TransactionUtils {
           continue;
         }
         const path = Common.scriptPath(vin.witness);
-        if (!path || (path.leafVersion !== 0xc0 && path.leafVersion !== 0xc4) || !Common.tapscriptFeatures(path.script).p521) {
+        if (path?.leafVersion !== 0xc0 || !Common.tapscriptFeatures(path.script).p521) {
           continue;
         }
         try {

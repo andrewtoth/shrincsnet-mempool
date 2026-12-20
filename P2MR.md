@@ -56,9 +56,8 @@ P2MR leaves of version `0xc0`, which run tapscript at every depth. The explorer 
 from block 7,000. In Taproot and P2MR `0xc0` scripts, the explorer detects a 66-byte push followed
 by `OP_CHECKSIG`, `OP_CHECKSIGVERIFY` or `OP_CHECKSIGADD`. The spend panel decodes packed keys
 and 132-byte signatures with an optional hash type, including scripts with multiple checks.
-Separate **HashStone P-521** and **Waystone P-521** badges and block filters identify
-a single 66-byte key followed by `OP_CHECKSIG`. HashStone uses packed keys in `0xc0`.
-The Waystone label refers to SHRINCSnet’s original x-only ECC leaf (`0xc4`).
+The **HashStone P-521** badge and block filter identify a single packed 66-byte key
+followed by `OP_CHECKSIG` in a `0xc0` leaf.
 The broader **P-521 tapscript** filter also includes mixed and threshold scripts.
 These tags describe script patterns, including in the mempool.
 The stack item policy limit is 133 bytes for this pattern, or 5,778 with `OP_CHECKSHRINCS*`.

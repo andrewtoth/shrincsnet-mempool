@@ -17,7 +17,7 @@ describe('SHRINCSnet tapscript', () => {
 
   test('SHRINCS takes precedence for a mixed script', () => {
     const script = '20' + '00'.repeat(32) + 'ad' + key + 'ad' + shrincs;
-    expect(Common.tapscriptFeatures(script)).toEqual({ p521: true, shrincs: true, bareKey: null });
+    expect(Common.tapscriptFeatures(script)).toEqual({ p521: true, shrincs: true, bareP521: false });
     expect(Common.tapscriptStackLimit(script, 7000)).toBe(5778);
   });
 
@@ -29,7 +29,6 @@ describe('SHRINCSnet tapscript', () => {
     const flags = Common.setTapscriptFlags(0n, input, 7000);
     expect(flags & TransactionFlags.p521_tapscript).toBeTruthy();
     expect(flags & TransactionFlags.hashstone_p521).toBeTruthy();
-    expect(flags & TransactionFlags.waystone_p521).toBe(0n);
     expect(flags & TransactionFlags.sighash_acp).toBeTruthy();
     expect(Common.setTapscriptFlags(0n, input, 6999) & TransactionFlags.p521_tapscript).toBe(0n);
     input.witness[2] = 'c5' + '00'.repeat(32);
@@ -42,12 +41,10 @@ describe('SHRINCSnet tapscript', () => {
       prevout: { scriptpubkey_type: 'v2_p2mr' },
       witness: ['00'.repeat(132), xOnly + 'ac', 'c5' + '00'.repeat(32), '50aa'],
     } as IEsploraApi.Vin;
-    const bare = TransactionFlags.waystone_p521 | TransactionFlags.hashstone_p521;
-    expect(Common.setTapscriptFlags(0n, input) & bare).toBe(TransactionFlags.waystone_p521);
-    input.witness[2] = 'c5';
+    const bare = TransactionFlags.hashstone_p521;
     expect(Common.setTapscriptFlags(0n, input) & bare).toBe(0n);
-    input.witness[2] = 'c1';
-    expect(Common.setTapscriptFlags(0n, input) & bare).toBe(TransactionFlags.hashstone_p521);
+    input.witness[2] = 'c1' + '00'.repeat(32);
+    expect(Common.setTapscriptFlags(0n, input) & bare).toBe(bare);
     for (const script of [xOnly + 'ac519c', xOnly + 'ad' + shrincs, xOnly + 'ac' + xOnly + 'ba529c']) {
       input.witness[1] = script;
       expect(Common.setTapscriptFlags(0n, input) & bare).toBe(0n);

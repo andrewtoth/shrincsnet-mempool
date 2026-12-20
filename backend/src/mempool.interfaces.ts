@@ -272,9 +272,8 @@ export const TransactionFlags = {
   cpfp_parent:                               0b00000001_00000000_00000000n,
   cpfp_child:                                0b00000010_00000000_00000000n,
   replacement:                               0b00000100_00000000_00000000n,
-  // Single-key P-521 leaves
+  // Single-key P-521 tapscript
   hashstone_p521:                            0b00010000_00000000_00000000n,
-  waystone_p521:                             0b00100000_00000000_00000000n,
   // data
   op_return:                        0b00000001_00000000_00000000_00000000n,
   fake_pubkey:                      0b00000010_00000000_00000000_00000000n,

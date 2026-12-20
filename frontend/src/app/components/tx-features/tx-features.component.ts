@@ -33,7 +33,6 @@ export class TxFeaturesComponent implements OnChanges {
   hashStone: boolean;
   p521Tapscript: boolean;
   hashStoneP521: boolean;
-  waystoneP521: boolean;
 
   segwitEnabled: boolean;
   rbfEnabled: boolean;
@@ -62,7 +61,6 @@ export class TxFeaturesComponent implements OnChanges {
     this.isP2mr = p2mrLeafVersions.length > 0 || this.tx.vout.some((v) => v.scriptpubkey_type === 'v2_p2mr');
     const flags = spends.map(s => getScriptPathFlags(s, this.tx.status.block_height));
     this.hashStoneP521 = flags.some(f => !!(f & TransactionFlags.hashstone_p521));
-    this.waystoneP521 = flags.some(f => !!(f & TransactionFlags.waystone_p521));
     this.hashStone = flags.some(f => !!(f & TransactionFlags.hashcover) && !(f & TransactionFlags.hashstone_p521));
     this.p521Tapscript = flags.some(f => !!(f & TransactionFlags.p521_tapscript) && !(f & TransactionFlags.hashstone_p521));
   }
