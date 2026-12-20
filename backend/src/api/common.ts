@@ -19,9 +19,9 @@ const MAX_P2SH_SIGOPS = 15;
 const MAX_STANDARD_P2WSH_STACK_ITEMS = 100;
 const MAX_STANDARD_P2WSH_STACK_ITEM_SIZE = 80;
 const MAX_STANDARD_TAPSCRIPT_STACK_ITEM_SIZE = 80;
-// HashCover (bip-checkshrincs) on SHRINCSnet: active from this height; tapscripts with OP_CHECKSHRINCS*
+// HashStone (bip-checkshrincs) on SHRINCSnet: active from this height; tapscripts with OP_CHECKSHRINCS*
 // may have standard stack items of up to 5778 bytes (a stateless SHRINCS signature and its sighash byte)
-const HASHCOVER_ACTIVATION_HEIGHT = 1850;
+const CHECKSHRINCS_ACTIVATION_HEIGHT = 1850;
 const P521_ACTIVATION_HEIGHT = 7000;
 const MAX_STANDARD_P521_STACK_ITEM_SIZE = 133;
 const SHRINCS_STATELESS_SIGNATURE_SIZE = 5777;
@@ -205,19 +205,21 @@ export class Common {
   }
 
   /** Parse pushes so that bytes inside a key or other data cannot count as opcodes. */
-  static tapscriptFeatures(scriptHex: string): { shrincs: boolean, p521: boolean } {
+  static tapscriptFeatures(scriptHex: string): { shrincs: boolean, p521: boolean, bareKey: Uint8Array | null } {
     const ops = bitcoinjs.script.decompile(Buffer.from(scriptHex, 'hex')) || [];
     const shrincs = ops.some(op => typeof op === 'number' && op >= 0xd2 && op <= 0xd4);
     const p521 = ops.some((op, i) => {
       const key = ops[i - 1];
       return typeof op === 'number' && [0xac, 0xad, 0xba].includes(op) && typeof key !== 'number' && key?.length === 66;
     });
-    return { shrincs, p521 };
+    const bareKey = ops.length === 2 && ops[1] === 0xac && typeof ops[0] !== 'number' && ops[0].length === 66
+      ? ops[0] : null;
+    return { shrincs, p521, bareKey };
   }
 
   static tapscriptStackLimit(script: string, height?: number): number {
     const { shrincs, p521 } = this.tapscriptFeatures(script);
-    if (shrincs && (height == null || height >= HASHCOVER_ACTIVATION_HEIGHT)) {
+    if (shrincs && (height == null || height >= CHECKSHRINCS_ACTIVATION_HEIGHT)) {
       return MAX_STANDARD_CHECKSHRINCS_STACK_ITEM_SIZE;
     }
     if (p521 && (height == null || height >= P521_ACTIVATION_HEIGHT)) {
@@ -252,20 +254,28 @@ export class Common {
       return flags;
     }
     const path = this.scriptPath(vin.witness);
+    // SHRINCSnet's original ECC leaf runs only below a Merkle branch.
+    if (type === 'v2_p2mr' && path?.leafVersion === 0xc4 && path.depth > 0) {
+      const { bareKey } = this.tapscriptFeatures(path.script);
+      return bareKey && bareKey[0] <= 1 ? flags | TransactionFlags.waystone_p521 : flags;
+    }
     if (path?.leafVersion !== 0xc0) {
       return flags;
     }
-    const { shrincs, p521 } = this.tapscriptFeatures(path.script);
+    const { shrincs, p521, bareKey } = this.tapscriptFeatures(path.script);
     if (type === 'v2_p2mr' || shrincs) {
       flags |= TransactionFlags.hashcover;
     }
     const checkP521 = p521 && (height == null || height >= P521_ACTIVATION_HEIGHT);
-    const checkShrincs = shrincs && (height == null || height >= HASHCOVER_ACTIVATION_HEIGHT);
+    const checkShrincs = shrincs && (height == null || height >= CHECKSHRINCS_ACTIVATION_HEIGHT);
     if (!checkP521 && !checkShrincs) {
       return flags;
     }
     if (checkP521) {
       flags |= TransactionFlags.p521_tapscript;
+      if (bareKey && !(bareKey[0] & 0x7e)) {
+        flags |= TransactionFlags.hashstone_p521;
+      }
     }
     // As for BIP 340, identify probable signatures in the initial stack.
     const end = vin.witness[vin.witness.length - 1].startsWith('50') ? -3 : -2;
@@ -315,7 +325,7 @@ export class Common {
       } else if (leafVersion === 0xc2 && w.length >= 549 * 2) {
         flags |= this.setSighashFlags(flags, w);
       } else if (leafVersion === 0xc0) {
-        // HashCover tapscript: BIP 340 signatures (64/65 bytes) as in Taproot
+        // HashStone tapscript: BIP 340 signatures (64/65 bytes) as in Taproot
         if (w.length === 64 * 2) {
           flags |= TransactionFlags.sighash_default;
         } else if (w.length === 65 * 2) {
@@ -438,8 +448,8 @@ export class Common {
           return true;
         }
         const leafVersion = parseInt(controlBlock.slice(0, 2), 16) & 0xfe;
-        // HashCover: leaves of version 0xc0 run tapscript at every depth.
-        if (leafVersion === 0xc0 && (height === undefined || height === null || height >= HASHCOVER_ACTIVATION_HEIGHT)) {
+        // HashStone: leaves of version 0xc0 run tapscript at every depth.
+        if (leafVersion === 0xc0 && (height === undefined || height === null || height >= CHECKSHRINCS_ACTIVATION_HEIGHT)) {
           const script = vin.witness[vin.witness.length - 2] || '';
           const limit = this.tapscriptStackLimit(script, height ?? tx.status?.block_height);
           if (vin.witness.slice(0, -2).some(v => v.length > limit * 2)) {

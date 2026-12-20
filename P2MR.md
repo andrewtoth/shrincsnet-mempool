@@ -26,24 +26,24 @@ which run that node.
 - **Standardness.** P2MR spends follow the node's policy: an annex, a tree of a single leaf, an
   undefined leaf version and oversized stack items of the ECC leaf version are non-standard.
 
-## HashCover
+## HashStone
 
-SHRINCSnet also runs [HashCover](https://hashcover.org/) from height 1850 (BIP draft
+SHRINCSnet activated the SHRINCS opcodes of [HashStone](https://hashstone.org/) at height 1850 (BIP draft
 [bip-checkshrincs], node [shrincsnet/bitcoin-dev#2]): `OP_CHECKSHRINCS`, `OP_CHECKSHRINCSVERIFY`
 and `OP_CHECKSHRINCSADD` (`0xd2`–`0xd4`) in BIP 342 tapscript, in Taproot script paths and in
 P2MR leaves of version `0xc0`, which run tapscript at every depth. The explorer labels it:
 
 - **Script ASM** names the three opcodes, in place of `OP_RETURN_210`–`212`.
 - **Badge.** Transactions that spend a P2MR `0xc0` leaf or a Taproot leaf with `OP_CHECKSHRINCS*`
-  get a **HashCover** badge, beside **PQC** and **ECC** (now described as the Delving design's leaf
-  versions). A `hashcover` transaction flag drives a **HashCover** filter in the block views.
-- **Spend panel.** Those inputs get a **HashCover** spend panel (also for Taproot): the proposal,
+  get a **HashStone** badge, beside **PQC** and **ECC** (now described as the Delving design's leaf
+  versions). A `hashcover` transaction flag drives a **HashStone** filter in the block views.
+- **Spend panel.** Those inputs get a **HashStone** spend panel (also for Taproot): the proposal,
   the leaf, the keys (x-only secp256k1 with `OP_CHECKSIG*`, bare 48-byte SHRINCS keys with
   `OP_CHECKSHRINCS*`) for the templates `<KEY> CHECK`, chains of `CHECK*VERIFY` ending in a check
   (hybrids such as `<k1> OP_CHECKSIGVERIFY <shrincs> OP_CHECKSHRINCS`) and `CHECK*ADD` thresholds,
   and each signature: BIP 340, or SHRINCS stateful (with its one-time key) or stateless, with its
   size and optional sighash byte.
-- **Script trees.** Address pages label HashCover leaves ("HashCover SHRINCS", "HashCover secp256k1
+- **Script trees.** Address pages label HashStone leaves ("HashStone SHRINCS", "HashStone secp256k1
   + SHRINCS", ...), for P2MR and Taproot addresses.
 - **Single leaf.** A P2MR tree of a single `0xc0` leaf runs its script (BIP 360 0.13.0) and is no
   longer flagged as spendable by anyone; one of `0xc2` or `0xc4` still is.
@@ -56,7 +56,11 @@ P2MR leaves of version `0xc0`, which run tapscript at every depth. The explorer 
 from block 7,000. In Taproot and P2MR `0xc0` scripts, the explorer detects a 66-byte push followed
 by `OP_CHECKSIG`, `OP_CHECKSIGVERIFY` or `OP_CHECKSIGADD`. The spend panel decodes packed keys
 and 132-byte signatures with an optional hash type, including scripts with multiple checks.
-The badge and block filter identify a script pattern, including in the mempool. They cannot establish execution.
+Separate **HashStone P-521** and **Waystone P-521** badges and block filters identify
+a single 66-byte key followed by `OP_CHECKSIG`. HashStone uses packed keys in `0xc0`.
+The Waystone label refers to SHRINCSnet’s original x-only ECC leaf (`0xc4`).
+The broader **P-521 tapscript** filter also includes mixed and threshold scripts.
+These tags describe script patterns, including in the mempool.
 The stack item policy limit is 133 bytes for this pattern, or 5,778 with `OP_CHECKSHRINCS*`.
 
 ## What it does not do

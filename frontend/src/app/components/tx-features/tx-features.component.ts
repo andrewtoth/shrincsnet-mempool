@@ -2,8 +2,9 @@ import { Component, ChangeDetectionStrategy, OnChanges, Input } from '@angular/c
 import { calcSegwitFeeGains, isFeatureActive } from '@app/bitcoin.utils';
 import { Transaction } from '@interfaces/electrs.interface';
 import { StateService } from '@app/services/state.service';
-import { parseP2mr, isHashCoverSpend, isP521Spend, P2MR_LEAF_PQC, P2MR_LEAF_ECC } from '@app/shared/p2mr.utils';
-import { parseTaproot } from '@app/shared/transaction.utils';
+import { parseP2mr, P2MR_LEAF_PQC, P2MR_LEAF_ECC } from '@app/shared/p2mr.utils';
+import { TransactionFlags } from '@app/shared/filters.utils';
+import { getScriptPathFlags, parseTaproot } from '@app/shared/transaction.utils';
 
 @Component({
   selector: 'app-tx-features',
@@ -28,9 +29,11 @@ export class TxFeaturesComponent implements OnChanges {
   isP2mr: boolean;
   p2mrPqc: boolean;
   p2mrEcc: boolean;
-  // HashCover: an input spends a P2MR leaf of version 0xc0 or a Taproot leaf with OP_CHECKSHRINCS*
-  hashCover: boolean;
+  // HashStone: an input spends a P2MR leaf of version 0xc0 or a Taproot leaf with OP_CHECKSHRINCS*
+  hashStone: boolean;
   p521Tapscript: boolean;
+  hashStoneP521: boolean;
+  waystoneP521: boolean;
 
   segwitEnabled: boolean;
   rbfEnabled: boolean;
@@ -50,16 +53,17 @@ export class TxFeaturesComponent implements OnChanges {
     this.segwitGains = calcSegwitFeeGains(this.tx);
     this.isRbfTransaction = this.tx.vin.some((v) => v.sequence < 0xfffffffe);
     this.isTaproot = this.tx.vin.some((v) => v.prevout && v.prevout.scriptpubkey_type === 'v1_p2tr');
-    const p2mrLeafVersions = this.tx.vin
-      .filter((v) => v.prevout?.scriptpubkey_type === 'v2_p2mr' && v.witness?.length >= 2)
-      .map((v) => parseP2mr(v.witness).scriptPath?.leafVersion);
-    this.p2mrPqc = p2mrLeafVersions.includes(P2MR_LEAF_PQC);
-    this.p2mrEcc = p2mrLeafVersions.includes(P2MR_LEAF_ECC);
-    this.isP2mr = p2mrLeafVersions.length > 0 || this.tx.vout.some((v) => v.scriptpubkey_type === 'v2_p2mr');
     const spends = this.tx.vin
       .filter(v => v.witness?.length >= 2 && ['v2_p2mr', 'v1_p2tr'].includes(v.prevout?.scriptpubkey_type))
       .map(v => v.prevout.scriptpubkey_type === 'v2_p2mr' ? parseP2mr(v.witness) : parseTaproot(v.witness));
-    this.hashCover = spends.some(isHashCoverSpend);
-    this.p521Tapscript = spends.some(spend => isP521Spend(spend, this.tx.status.block_height));
+    const p2mrLeafVersions = spends.filter(s => s.p2mr).map(s => s.scriptPath?.leafVersion);
+    this.p2mrPqc = p2mrLeafVersions.includes(P2MR_LEAF_PQC);
+    this.p2mrEcc = p2mrLeafVersions.includes(P2MR_LEAF_ECC);
+    this.isP2mr = p2mrLeafVersions.length > 0 || this.tx.vout.some((v) => v.scriptpubkey_type === 'v2_p2mr');
+    const flags = spends.map(s => getScriptPathFlags(s, this.tx.status.block_height));
+    this.hashStoneP521 = flags.some(f => !!(f & TransactionFlags.hashstone_p521));
+    this.waystoneP521 = flags.some(f => !!(f & TransactionFlags.waystone_p521));
+    this.hashStone = flags.some(f => !!(f & TransactionFlags.hashcover) && !(f & TransactionFlags.hashstone_p521));
+    this.p521Tapscript = flags.some(f => !!(f & TransactionFlags.p521_tapscript) && !(f & TransactionFlags.hashstone_p521));
   }
 }

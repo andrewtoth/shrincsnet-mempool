@@ -15,7 +15,7 @@
  *   then the sighash byte (mandatory in 0xc2, optional in 0xc4). Each part signs the sighash and the
  *   signature parts before it.
  *
- * HashCover (https://hashcover.org, BIP draft bip-checkshrincs), active on SHRINCSnet from height 1850:
+ * HashStone (https://hashstone.org, BIP draft bip-checkshrincs), active on SHRINCSnet from height 1850:
  * - OP_CHECKSHRINCS (0xd2), OP_CHECKSHRINCSVERIFY (0xd3) and OP_CHECKSHRINCSADD (0xd4) in BIP 342
  *   tapscript (leaf version 0xc0), in Taproot script paths and in P2MR leaves.
  * - P2MR leaves of version 0xc0 run as tapscript at every depth, a tree of a single leaf included.
@@ -26,10 +26,10 @@ import type { ParsedTaproot } from '@app/shared/transaction.utils';
 
 export const P2MR_LEAF_PQC = 0xc2;
 export const P2MR_LEAF_ECC = 0xc4;
-/** BIP 342 tapscript; in P2MR, HashCover's leaf version */
+/** BIP 342 tapscript; in P2MR, HashStone's leaf version */
 export const LEAF_TAPSCRIPT = 0xc0;
-/** the height from which SHRINCSnet enforces HashCover */
-export const HASHCOVER_ACTIVATION_HEIGHT = 1850;
+/** the height from which SHRINCSnet enforces OP_CHECKSHRINCS* */
+export const CHECKSHRINCS_ACTIVATION_HEIGHT = 1850;
 export const P521_ACTIVATION_HEIGHT = 7000;
 export const OP_CHECKSHRINCS = 0xd2;
 export const OP_CHECKSHRINCSVERIFY = 0xd3;
@@ -48,8 +48,8 @@ const SHRINCS_N = 16;
 const SHRINCS_WOTS_C_SIGNATURE_SIZE = 514;
 const SHRINCS_STATELESS_INDICATOR = 255;
 
-export type P2mrLeafType = 'pqc' | 'ecc' | 'hashcover' | 'tapscript' | 'unknown';
-/** shrincs_tapscript and secp256k1 are HashCover's tapscript keys (OP_CHECKSHRINCS*, OP_CHECKSIG*) */
+export type P2mrLeafType = 'pqc' | 'ecc' | 'hashstone' | 'tapscript' | 'unknown';
+/** shrincs_tapscript and secp256k1 are HashStone's tapscript keys (OP_CHECKSHRINCS*, OP_CHECKSIG*) */
 export type P2mrKeyType = 'shrincs' | 'hybrid' | 'hybrid_secp256k1' | 'p521' | 'p521_secp256k1' | 'shrincs_tapscript' | 'p521_tapscript' | 'secp256k1' | 'unknown';
 
 export interface P2mrKey {
@@ -121,7 +121,7 @@ export function p2mrLeafType(leafVersion: number): P2mrLeafType {
   switch (leafVersion) {
     case P2MR_LEAF_PQC: return 'pqc';
     case P2MR_LEAF_ECC: return 'ecc';
-    case LEAF_TAPSCRIPT: return 'hashcover';
+    case LEAF_TAPSCRIPT: return 'hashstone';
     default: return 'unknown';
   }
 }
@@ -149,7 +149,7 @@ export function usesP521(scriptHex: string): boolean {
 }
 
 export function tapscriptStackLimit(script: string, height?: number): number {
-  if ((height == null || height >= HASHCOVER_ACTIVATION_HEIGHT) && usesCheckShrincs(script)) {
+  if ((height == null || height >= CHECKSHRINCS_ACTIVATION_HEIGHT) && usesCheckShrincs(script)) {
     return SHRINCS_STATELESS_SIGNATURE_SIZE + 1;
   }
   return (height == null || height >= P521_ACTIVATION_HEIGHT) && usesP521(script) ? P521_SIGNATURE_SIZE + 1 : 80;
@@ -160,12 +160,29 @@ export function isP521Spend(parsed: ParsedTaproot, height?: number): boolean {
     (height == null || height >= P521_ACTIVATION_HEIGHT) && usesP521(parsed.scriptPath.script);
 }
 
-/** Whether a Taproot or P2MR input spends with HashCover: a P2MR leaf of version 0xc0, or a Taproot leaf with OP_CHECKSHRINCS*. */
-export function isHashCoverSpend(parsed: ParsedTaproot): boolean {
+/** Whether a Taproot or P2MR input spends with HashStone: a P2MR leaf of version 0xc0, or a Taproot leaf with OP_CHECKSHRINCS*. */
+export function isHashStoneSpend(parsed: ParsedTaproot): boolean {
   if (!parsed?.scriptPath || parsed.scriptPath.leafVersion !== LEAF_TAPSCRIPT) {
     return false;
   }
   return parsed.p2mr ? true : usesCheckShrincs(parsed.scriptPath.script);
+}
+
+/** The same <66 bytes> CHECKSIG script identifies different keys in the two leaf versions. */
+export function bareP521Type(script: string, version: number): 'hashstone_p521' | 'waystone_p521' | null {
+  // A 66-byte push uses a one-, two-, three- or five-byte header.
+  if (script.length < 136 || script.length > 144) {
+    return null;
+  }
+  const ops = parseScript(script);
+  if (ops?.length !== 2 || ops[1].opcode !== OP_CHECKSIG || ops[0].data?.length !== P521_PUBLIC_KEY_SIZE * 2) {
+    return null;
+  }
+  const first = parseInt(ops[0].data.slice(0, 2), 16);
+  if (version === LEAF_TAPSCRIPT && !(first & 0x7e)) {
+    return 'hashstone_p521';
+  }
+  return version === P2MR_LEAF_ECC && first <= 1 ? 'waystone_p521' : null;
 }
 
 export function p2mrKeyLabel(type: P2mrKeyType): string {
@@ -381,14 +398,14 @@ function decodeTapscriptKey(hex: string, shrincs: boolean): P2mrKey {
 }
 
 /**
- * Decode a HashCover tapscript leaf (BIP 342 with OP_CHECKSHRINCS*) that follows one of the templates
+ * Decode a HashStone tapscript leaf (BIP 342 with OP_CHECKSHRINCS*) that follows one of the templates
  *   <KEY> CHECK                                                    (pk)
  *   <KEY_1> CHECKVERIFY ... <KEY_n-1> CHECKVERIFY <KEY_n> CHECK    (all: every key signs)
  *   <KEY_1> CHECK <KEY_2> CHECKADD ... <KEY_n> CHECKADD <k> OP_NUMEQUAL   (multi)
  * where CHECK is OP_CHECKSIG or OP_CHECKSHRINCS (and likewise VERIFY and ADD), per key.
  * Returns null for any other script.
  */
-export function decodeHashCoverLeafScript(scriptHex: string): { template: 'pk' | 'multi' | 'all', threshold: number, keys: P2mrKey[] } | null {
+export function decodeHashStoneLeafScript(scriptHex: string): { template: 'pk' | 'multi' | 'all', threshold: number, keys: P2mrKey[] } | null {
   const ops = parseScript(scriptHex || '');
   if (!ops || ops.length < 2) {
     return null;
@@ -540,7 +557,7 @@ export function decodeP2mrSignature(hex: string, key: Pick<P2mrKey, 'type'>): P2
       return { hex, size, sighash: null, wellFormed: false };
     }
     case 'shrincs_tapscript': {
-      // HashCover: the indicator byte fixes the size; one more byte is the sighash (not 0x00)
+      // HashStone: the indicator byte fixes the size; one more byte is the sighash (not 0x00)
       const indicator = parseInt(hex.slice(0, 2), 16);
       const expected = Number.isNaN(indicator) ? -1 : shrincsSignatureSize(indicator);
       if (size === expected) {
@@ -559,7 +576,7 @@ export function decodeP2mrSignature(hex: string, key: Pick<P2mrKey, 'type'>): P2
 /** For non-template scripts, infer probable signatures without assigning them to keys. */
 export function probableTapscriptSignatures(parsed: ParsedTaproot, height?: number): (P2mrSignature | null)[] {
   const p521 = isP521Spend(parsed, height);
-  const shrincs = (height == null || height >= HASHCOVER_ACTIVATION_HEIGHT) && usesCheckShrincs(parsed.scriptPath.script);
+  const shrincs = (height == null || height >= CHECKSHRINCS_ACTIVATION_HEIGHT) && usesCheckShrincs(parsed.scriptPath.script);
   return parsed.stack.map(hex => {
     const size = hex.length / 2;
     if (size === SECP256K1_SIGNATURE_SIZE || size === SECP256K1_SIGNATURE_SIZE + 1) {
@@ -577,30 +594,30 @@ export function decodeP2mrSpend(parsed: ParsedTaproot, height?: number): P2mrSpe
   if (!parsed?.scriptPath) {
     return null;
   }
-  const hashCoverSpend = isHashCoverSpend(parsed);
-  if (!parsed.p2mr && !hashCoverSpend && !isP521Spend(parsed, height)) {
+  const hashStoneSpend = isHashStoneSpend(parsed);
+  if (!parsed.p2mr && !hashStoneSpend && !isP521Spend(parsed, height)) {
     return null;
   }
   const leafVersion = parsed.scriptPath.leafVersion;
-  const hashCover = leafVersion === LEAF_TAPSCRIPT;
-  const hashCoverActive = height === undefined || height === null || height >= HASHCOVER_ACTIVATION_HEIGHT;
+  const hashStone = leafVersion === LEAF_TAPSCRIPT;
+  const hashStoneActive = height === undefined || height === null || height >= CHECKSHRINCS_ACTIVATION_HEIGHT;
   const spend: P2mrSpend = {
     outputType: parsed.p2mr ? 'p2mr' : 'p2tr',
     leafVersion,
     leafType: p2mrLeafType(leafVersion),
     depth: parsed.scriptPath.merkleBranches.length,
-    // with HashCover, a P2MR tree of a single leaf of version 0xc0 runs its script
-    singleLeaf: !!parsed.p2mr && parsed.scriptPath.merkleBranches.length === 0 && !(hashCover && hashCoverActive),
+    // with HashStone, a P2MR tree of a single leaf of version 0xc0 runs its script
+    singleLeaf: !!parsed.p2mr && parsed.scriptPath.merkleBranches.length === 0 && !(hashStone && hashStoneActive),
     template: null,
     keys: [],
   };
-  if (hashCover && !hashCoverSpend) {
+  if (hashStone && !hashStoneSpend) {
     spend.leafType = 'tapscript';
-  } else if (hashCover && !hashCoverActive && parsed.p2mr) {
+  } else if (hashStone && !hashStoneActive && parsed.p2mr) {
     spend.leafType = 'unknown';
     return spend;
   }
-  const leaf = hashCover ? decodeHashCoverLeafScript(parsed.scriptPath.script) : decodeP2mrLeafScript(parsed.scriptPath.script, leafVersion);
+  const leaf = hashStone ? decodeHashStoneLeafScript(parsed.scriptPath.script) : decodeP2mrLeafScript(parsed.scriptPath.script, leafVersion);
   if (leaf) {
     spend.template = leaf.template;
     spend.threshold = leaf.threshold;
@@ -621,14 +638,18 @@ export function decodeP2mrSpend(parsed: ParsedTaproot, height?: number): P2mrSpe
 
 /** A short name for a leaf script, for script tree views: e.g. "SHRINCS", "P-521", "2 of 3 SHRINCS". */
 export function p2mrLeafScriptLabel(scriptHex: string, leafVersion: number): string | null {
+  const bare = bareP521Type(scriptHex, leafVersion);
+  if (bare) {
+    return bare === 'hashstone_p521' ? 'HashStone P-521' : 'Waystone P-521';
+  }
   if (leafVersion === LEAF_TAPSCRIPT) {
-    const leaf = decodeHashCoverLeafScript(scriptHex);
+    const leaf = decodeHashStoneLeafScript(scriptHex);
     if (!leaf) {
-      return usesCheckShrincs(scriptHex) ? 'HashCover script' : null;
+      return usesCheckShrincs(scriptHex) ? 'HashStone script' : null;
     }
     const names = leaf.keys.map(k => k.type === 'shrincs_tapscript' ? 'SHRINCS' : k.type === 'p521_tapscript' ? 'P-521' : p2mrKeyLabel(k.type));
     const label = leaf.template === 'multi' ? `${leaf.threshold} of ${leaf.keys.length} ${Array.from(new Set(names)).join(' / ')}` : names.join(' + ');
-    return leaf.keys.some(k => k.type === 'shrincs_tapscript') ? `HashCover ${label}` : label;
+    return leaf.keys.some(k => k.type === 'shrincs_tapscript') ? `HashStone ${label}` : label;
   }
   const leaf = decodeP2mrLeafScript(scriptHex, leafVersion);
   if (!leaf) {

@@ -184,7 +184,7 @@ export class AddressTypeInfo {
           if (taprootInfo.scriptPath.leafVersion === 0xc0 && v.inner_witnessscript_asm) {
             this.tapscript = true;
             const script = new ScriptInfo('inner_witnessscript', taprootInfo.scriptPath.script, v.inner_witnessscript_asm, v.witness, taprootInfo, vinIds?.[i]);
-            // HashCover: label leaves with OP_CHECKSHRINCS* (e.g. "HashCover SHRINCS", "HashCover secp256k1 + SHRINCS")
+            // HashStone: label leaves with OP_CHECKSHRINCS* (e.g. "HashStone SHRINCS", "HashStone secp256k1 + SHRINCS")
             if (!script.template && (usesCheckShrincs(taprootInfo.scriptPath.script) || usesP521(taprootInfo.scriptPath.script))) {
               script.template = { type: 'p2mr', label: p2mrLeafScriptLabel(taprootInfo.scriptPath.script, 0xc0) || 'tapscript' };
             }

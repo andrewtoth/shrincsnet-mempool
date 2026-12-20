@@ -6,7 +6,7 @@ import { StateService } from '@app/services/state.service';
 import { hash, Hash } from '@app/shared/sha256';
 import { AddressType, AddressTypeInfo, detectAddressType } from '@app/shared/address-utils';
 import * as secp256k1 from '@noble/secp256k1';
-import { parseP2mr, decodeP2mrSpend, probableTapscriptSignatures, isHashCoverSpend, isP521Spend, tapscriptStackLimit, P2MR_LEAF_PQC, P2MR_LEAF_ECC, LEAF_TAPSCRIPT, HASHCOVER_ACTIVATION_HEIGHT } from '@app/shared/p2mr.utils';
+import { bareP521Type, parseP2mr, decodeP2mrSpend, probableTapscriptSignatures, isHashStoneSpend, isP521Spend, tapscriptStackLimit, P2MR_LEAF_PQC, P2MR_LEAF_ECC, LEAF_TAPSCRIPT, CHECKSHRINCS_ACTIVATION_HEIGHT } from '@app/shared/p2mr.utils';
 
 // Bitcoin Core default policy settings
 const MAX_STANDARD_TX_WEIGHT = 400_000;
@@ -69,8 +69,8 @@ export function setSchnorrSighashFlags(flags: bigint, witness: string[], height?
       flags |= TransactionFlags.sighash_default;
     }
   } else {
-    const hashCoverActive = height == null || height >= HASHCOVER_ACTIVATION_HEIGHT;
-    if (isP521Spend(taprootInfo, height) || (hashCoverActive && isHashCoverSpend(taprootInfo))) {
+    const hashStoneActive = height == null || height >= CHECKSHRINCS_ACTIVATION_HEIGHT;
+    if (isP521Spend(taprootInfo, height) || (hashStoneActive && isHashStoneSpend(taprootInfo))) {
       const scriptFlags = setP2mrSighashFlags(0n, witness, height, true);
       if (scriptFlags) {
         return flags | scriptFlags;
@@ -337,7 +337,7 @@ export function processInputSignatures(vin: Vin, height?: number): SigInfo[] {
       break;
     case 'v1_p2tr': {
       const taprootInfo = parseTaproot(vin.witness);
-      signatures = isHashCoverSpend(taprootInfo) || isP521Spend(taprootInfo, height)
+      signatures = isHashStoneSpend(taprootInfo) || isP521Spend(taprootInfo, height)
         ? extractP2mrSignatures(vin.witness, true, height) : extractSchnorrSignatures(taprootInfo.stack);
     } break;
     case 'v2_p2mr':
@@ -601,7 +601,7 @@ export function isNonStandard(tx: Transaction, height?: number, network?: string
         }
       }
     }
-    // Pay-to-Merkle-Root (BIP 360) with the PQC (0xc2) and ECC (0xc4) leaf versions, and HashCover's
+    // Pay-to-Merkle-Root (BIP 360) with the PQC (0xc2) and ECC (0xc4) leaf versions, and HashStone's
     // tapscript leaves (0xc0) from its activation height
     if (vin.prevout?.scriptpubkey_type === 'v2_p2mr' && vin.witness?.length) {
       const p2mrInfo = parseP2mr(vin.witness);
@@ -613,8 +613,8 @@ export function isNonStandard(tx: Transaction, height?: number, network?: string
         return true;
       }
       const leafVersion = p2mrInfo.scriptPath.leafVersion;
-      const hashCover = leafVersion === LEAF_TAPSCRIPT && (height === undefined || height === null || height >= HASHCOVER_ACTIVATION_HEIGHT);
-      if (hashCover) {
+      const hashStone = leafVersion === LEAF_TAPSCRIPT && (height === undefined || height === null || height >= CHECKSHRINCS_ACTIVATION_HEIGHT);
+      if (hashStone) {
         const limit = tapscriptStackLimit(p2mrInfo.scriptPath.script, height ?? tx.status?.block_height);
         if (p2mrInfo.stack.some(v => v.length > limit * 2)) {
           return true;
@@ -930,12 +930,7 @@ export function getTransactionFlags(tx: Transaction, cpfpInfo?: CpfpInfo, replac
         // (see https://mempool.space/tx/b10c007c60e14f9d087e0291d4d0c7869697c6681d979c6639dbd960792b4d41)
         if (vin.witness?.length) {
           const taprootInfo = parseTaproot(vin.witness);
-          if (isHashCoverSpend(taprootInfo)) {
-            flags |= TransactionFlags.hashcover;
-          }
-          if (isP521Spend(taprootInfo, height ?? tx.status?.block_height)) {
-            flags |= TransactionFlags.p521_tapscript;
-          }
+          flags |= getScriptPathFlags(taprootInfo, height ?? tx.status?.block_height);
           if (taprootInfo.scriptPath) {
             // the script itself is the second-to-last witness item, not counting the annex
             const asm = vin.inner_witnessscript_asm;
@@ -955,12 +950,7 @@ export function getTransactionFlags(tx: Transaction, cpfpInfo?: CpfpInfo, replac
         if (parsed.annex) {
           flags |= TransactionFlags.annex;
         }
-        if (isHashCoverSpend(parsed)) {
-          flags |= TransactionFlags.hashcover;
-        }
-        if (isP521Spend(parsed, height ?? tx.status?.block_height)) {
-          flags |= TransactionFlags.p521_tapscript;
-        }
+        flags |= getScriptPathFlags(parsed, height ?? tx.status?.block_height);
       } break;
     }
 
@@ -2565,7 +2555,7 @@ const opcodes = {
   184: 'OP_NOP9',
   185: 'OP_NOP10',
   186: 'OP_CHECKSIGADD',
-  // HashCover (bip-checkshrincs), redefined from OP_SUCCESS210-212 in tapscript
+  // HashStone (bip-checkshrincs), redefined from OP_SUCCESS210-212 in tapscript
   210: 'OP_CHECKSHRINCS',
   211: 'OP_CHECKSHRINCSVERIFY',
   212: 'OP_CHECKSHRINCSADD',
@@ -2573,6 +2563,21 @@ const opcodes = {
   254: 'OP_PUBKEY',
   255: 'OP_INVALIDOPCODE',
 };
+
+export function getScriptPathFlags(parsed: ParsedTaproot, height?: number): bigint {
+  const path = parsed?.scriptPath;
+  if (!path) {
+    return 0n;
+  }
+  let flags = isHashStoneSpend(parsed) ? TransactionFlags.hashcover : 0n;
+  if (isP521Spend(parsed, height)) {
+    flags |= TransactionFlags.p521_tapscript;
+  } else if (!parsed.p2mr || path.leafVersion !== P2MR_LEAF_ECC || !path.merkleBranches.length) {
+    return flags;
+  }
+  const bare = bareP521Type(path.script, path.leafVersion);
+  return bare ? flags | TransactionFlags[bare] : flags;
+}
 
 export interface ParsedTaproot {
   keyPath: boolean;
