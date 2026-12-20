@@ -2,9 +2,8 @@ import { Component, ChangeDetectionStrategy, OnChanges, Input } from '@angular/c
 import { calcSegwitFeeGains, isFeatureActive } from '@app/bitcoin.utils';
 import { Transaction } from '@interfaces/electrs.interface';
 import { StateService } from '@app/services/state.service';
-import { parseP2mr, P2MR_LEAF_PQC, P2MR_LEAF_ECC } from '@app/shared/p2mr.utils';
-import { TransactionFlags } from '@app/shared/filters.utils';
-import { getScriptPathFlags, parseTaproot } from '@app/shared/transaction.utils';
+import { parseP2mr, scriptPathFeatures, P2MR_LEAF_PQC, P2MR_LEAF_ECC } from '@app/shared/p2mr.utils';
+import { parseTaproot } from '@app/shared/transaction.utils';
 
 @Component({
   selector: 'app-tx-features',
@@ -59,9 +58,9 @@ export class TxFeaturesComponent implements OnChanges {
     this.p2mrPqc = p2mrLeafVersions.includes(P2MR_LEAF_PQC);
     this.p2mrEcc = p2mrLeafVersions.includes(P2MR_LEAF_ECC);
     this.isP2mr = p2mrLeafVersions.length > 0 || this.tx.vout.some((v) => v.scriptpubkey_type === 'v2_p2mr');
-    const flags = spends.map(s => getScriptPathFlags(s, this.tx.status.block_height));
-    this.hashStoneP521 = flags.some(f => !!(f & TransactionFlags.hashstone_p521));
-    this.hashStone = flags.some(f => !!(f & TransactionFlags.hashcover) && !(f & TransactionFlags.hashstone_p521));
-    this.p521Tapscript = flags.some(f => !!(f & TransactionFlags.p521_tapscript) && !(f & TransactionFlags.hashstone_p521));
+    const features = spends.map(s => scriptPathFeatures(s, this.tx.status.block_height));
+    this.hashStoneP521 = features.some(f => f.bareP521);
+    this.hashStone = features.some(f => f.hashStone && !f.bareP521);
+    this.p521Tapscript = features.some(f => f.p521 && !f.bareP521);
   }
 }

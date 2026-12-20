@@ -3,7 +3,7 @@ import { ScriptInfo } from '@app/shared/script.utils';
 import { Vin, Vout } from '@interfaces/electrs.interface';
 import { BECH32_CHARS_LW, BASE58_CHARS, HEX_CHARS } from '@app/shared/regex.utils';
 import { parseTaproot } from './transaction.utils';
-import { parseP2mr, p2mrLeafScriptLabel, usesCheckShrincs, usesP521 } from './p2mr.utils';
+import { parseP2mr, p2mrLeafScriptLabel, tapscriptFeatures } from './p2mr.utils';
 
 export type AddressType = 'fee'
   | 'empty'
@@ -184,8 +184,8 @@ export class AddressTypeInfo {
           if (taprootInfo.scriptPath.leafVersion === 0xc0 && v.inner_witnessscript_asm) {
             this.tapscript = true;
             const script = new ScriptInfo('inner_witnessscript', taprootInfo.scriptPath.script, v.inner_witnessscript_asm, v.witness, taprootInfo, vinIds?.[i]);
-            // HashStone: label leaves with OP_CHECKSHRINCS* (e.g. "HashStone SHRINCS", "HashStone secp256k1 + SHRINCS")
-            if (!script.template && (usesCheckShrincs(taprootInfo.scriptPath.script) || usesP521(taprootInfo.scriptPath.script))) {
+            const { shrincs, p521 } = tapscriptFeatures(taprootInfo.scriptPath.script);
+            if (!script.template && (shrincs || p521)) {
               script.template = { type: 'p2mr', label: p2mrLeafScriptLabel(taprootInfo.scriptPath.script, 0xc0) || 'tapscript' };
             }
             this.processScript(script);
